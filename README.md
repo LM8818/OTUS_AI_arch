@@ -2,3 +2,4 @@
 
 
 1. [ДЗ от 30.10.2026 -> Дорожная карта проекта GenAI Tech Copilot](https://docs.google.com/presentation/d/11EFxTjfi1G-MgH1ajV77Be4hrJ-K0HnZ_dS4EPJI5kQ/edit?usp=sharing)
+2. [ДЗ от 10.11.2026 -> Разработка стратегии, оценка рисков и дорожной карты AI-проекта](...)
