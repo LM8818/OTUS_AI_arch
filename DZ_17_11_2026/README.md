@@ -2,5 +2,5 @@
 
 ДЗ «Многоуровневое проектирование: от C4 Model до спецификации API».
 
-- 📄 Бриф заказчика: [Дорожная карта проекта GenAI Tech Copilot](https://docs.google.com/presentation/d/11EFxTjfi1G-MgH1ajV77Be4hrJ-K0HnZ_dS4EPJI5kQ/edit?usp=sharing)
+- 📄 Бриф заказчика: [Архитектурное решение проекта GenAI Tech Copilot](GenAI_Tech_Copilot_Solution_v3_3.pdf)
 - 🏗 Решение: **[GenAI_Tech_Copilot.c4](GenAI_Tech_Copilot.c4)**
