@@ -1,0 +1,46 @@
+@startuml
+title <size:24>Dynamic View: GenAI Tech Copilot</size>\n<size:24>Ответ на вопрос</size>
+
+set separator none
+left to right direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Container>
+
+System_Boundary("GenAITechCopilot_boundary", "GenAI Tech Copilot", $tags="") {
+  Container(GenAITechCopilot.WebPortal, "Web Portal", $techn="Web", $descr="Чат, история, обратная связь, SSO", $tags="", $link="")
+  Container(GenAITechCopilot.CopilotBackend, "Copilot Backend", $techn="Модульный backend", $descr="API, оркестрация, retrieval, история, телеметрия", $tags="", $link="")
+  Container(GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Policy Evaluator and ACL Registry", $techn="Сервис", $descr="Эффективные политики, версии, суррогатные метки, события", $tags="", $link="")
+  Container(GenAITechCopilot.EmbeddingandRerank, "Embedding and Rerank", $techn="Inference", $descr="Векторизация и реранкинг", $tags="", $link="")
+  Container(GenAITechCopilot.LLMGatewayandInference, "LLM Gateway and Inference", $techn="GPU", $descr="Очередь, лимиты, DLP, версии моделей, on-prem inference", $tags="", $link="")
+  Container(GenAITechCopilot.Qdrant, "Qdrant", $techn="Vector DB", $descr="Коллекции DOCS, TASKS, CODE", $tags="", $link="")
+  Container(GenAITechCopilot.PostgreSQL, "PostgreSQL", $techn="SQL", $descr="Пользователи, политики, manifests, история, feedback, jobs", $tags="", $link="")
+}
+
+Person(Пользователь, "Пользователь", $descr="Аналитик, разработчик или специалист сопровождения", $tags="", $link="")
+System(IdentityProvider, "Identity Provider", $descr="SSO, JWT, группы, события отзыва", $tags="", $link="")
+
+Rel(Пользователь, GenAITechCopilot.WebPortal, "1: 1. Задаёт вопрос", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, GenAITechCopilot.CopilotBackend, "2: 2. Передаёт запрос и JWT", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, IdentityProvider, "3: 3. Проверяет identity и статус", $techn="OIDC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "4: 4. Резолвит метки пользователя", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.Qdrant, "5: 5. Выполняет гибридный поиск с префильтром", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "6: 6. Проверяет каждого кандидата", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.EmbeddingandRerank, "7: 7. Реранжирует разрешённых кандидатов", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.LLMGatewayandInference, "8: 8. Отправляет один промпт с разрешённым контекстом", $techn="HTTP", $tags="", $link="")
+Rel(GenAITechCopilot.LLMGatewayandInference, GenAITechCopilot.CopilotBackend, "9: 9. Возвращает ответ", $techn="HTTP", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PostgreSQL, "10: 10. Сохраняет ответ и evidence manifest", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.WebPortal, "11: 11. Возвращает ответ с цитатами", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, Пользователь, "12: 12. Показывает ответ", $techn="HTTPS", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

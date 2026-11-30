@@ -1,0 +1,64 @@
+@startuml
+title <size:24>Deployment View: GenAI Tech Copilot - Production</size>
+
+set separator none
+top to bottom direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Container>
+!include <C4/C4_Deployment>
+
+Deployment_Node(Production.Kubernetesapppool, "Kubernetes: app pool", $type="", $descr="2+ worker nodes", $tags="", $link="") {
+  Deployment_Node(Production.Kubernetesapppool.IngressWAF, "Ingress / WAF", $type="", $descr="TLS, rate limiting", $tags="", $link="")
+  Container(Production.Kubernetesapppool.WebPortal_1, "Web Portal", $techn="Web", $descr="Чат, история, обратная связь, SSO", $tags="", $link="")
+  Container(Production.Kubernetesapppool.CopilotBackend_1, "Copilot Backend", $techn="Модульный backend", $descr="API, оркестрация, retrieval, история, телеметрия", $tags="", $link="")
+  Container(Production.Kubernetesapppool.PolicyEvaluatorandACLRegistry_1, "Policy Evaluator and ACL Registry", $techn="Сервис", $descr="Эффективные политики, версии, суррогатные метки, события", $tags="", $link="")
+  Container(Production.Kubernetesapppool.IngestWorker_1, "Ingest Worker", $techn="Worker", $descr="Коннекторы, парсеры, сканер секретов, очередь, reconciliation", $tags="", $link="")
+  Container(Production.Kubernetesapppool.EvaluationPipeline_1, "Evaluation Pipeline", $techn="Batch", $descr="Эталонные наборы, регрессия, human review", $tags="", $link="")
+}
+
+Deployment_Node(Production.KubernetesGPUpool, "Kubernetes: GPU pool", $type="", $descr="N+1 GPU nodes (L40S class)", $tags="", $link="") {
+  Container(Production.KubernetesGPUpool.LLMGatewayandInference_1, "LLM Gateway and Inference", $techn="GPU", $descr="Очередь, лимиты, DLP, версии моделей, on-prem inference", $tags="", $link="")
+  Container(Production.KubernetesGPUpool.EmbeddingandRerank_1, "Embedding and Rerank", $techn="Inference", $descr="Векторизация и реранкинг", $tags="", $link="")
+}
+
+Deployment_Node(Production.Datazone, "Data zone", $type="", $descr="Отдельный домен отказа", $tags="", $link="") {
+  Container(Production.Datazone.Qdrant_1, "Qdrant", $techn="Vector DB", $descr="Коллекции DOCS, TASKS, CODE", $tags="", $link="")
+  Container(Production.Datazone.PostgreSQL_1, "PostgreSQL", $techn="SQL", $descr="Пользователи, политики, manifests, история, feedback, jobs", $tags="", $link="")
+  Container(Production.Datazone.ObjectStorage_1, "Object Storage", $techn="S3-compatible", $descr="Backup и защищённый content trace", $tags="", $link="")
+}
+
+Deployment_Node(Production.Platformservices, "Platform services", $type="", $descr="Managed observability", $tags="", $link="") {
+  Deployment_Node(Production.Platformservices.Observabilitystack, "Observability stack", $type="", $descr="Prometheus, Loki, Tempo, Grafana", $tags="", $link="")
+}
+
+Rel(Production.Kubernetesapppool.CopilotBackend_1, Production.Kubernetesapppool.WebPortal_1, "Возвращает ответ и ссылки", $techn="HTTPS", $tags="", $link="")
+Rel(Production.Kubernetesapppool.WebPortal_1, Production.Kubernetesapppool.CopilotBackend_1, "Передаёт запрос и JWT", $techn="HTTPS", $tags="", $link="")
+Rel(Production.Kubernetesapppool.CopilotBackend_1, Production.Kubernetesapppool.PolicyEvaluatorandACLRegistry_1, "Резолвит метки и проверяет кандидатов", $techn="gRPC", $tags="", $link="")
+Rel(Production.Kubernetesapppool.IngestWorker_1, Production.Kubernetesapppool.PolicyEvaluatorandACLRegistry_1, "Запрашивает эффективную политику и суррогаты", $techn="gRPC", $tags="", $link="")
+Rel(Production.Kubernetesapppool.EvaluationPipeline_1, Production.Kubernetesapppool.CopilotBackend_1, "Запускает тестовые запросы", $techn="HTTPS", $tags="", $link="")
+Rel(Production.KubernetesGPUpool.LLMGatewayandInference_1, Production.Kubernetesapppool.CopilotBackend_1, "Возвращает ответ", $techn="HTTP", $tags="", $link="")
+Rel(Production.Kubernetesapppool.CopilotBackend_1, Production.KubernetesGPUpool.LLMGatewayandInference_1, "Отправляет один промпт с разрешённым контекстом", $techn="HTTP", $tags="", $link="")
+Rel(Production.Kubernetesapppool.CopilotBackend_1, Production.KubernetesGPUpool.EmbeddingandRerank_1, "Векторизует запрос и реранжирует разрешённых кандидатов", $techn="gRPC", $tags="", $link="")
+Rel(Production.Kubernetesapppool.IngestWorker_1, Production.KubernetesGPUpool.EmbeddingandRerank_1, "Запрашивает векторы чанков", $techn="gRPC", $tags="", $link="")
+Rel(Production.Kubernetesapppool.CopilotBackend_1, Production.Datazone.Qdrant_1, "Выполняет гибридный поиск с префильтром", $techn="gRPC", $tags="", $link="")
+Rel(Production.Kubernetesapppool.IngestWorker_1, Production.Datazone.Qdrant_1, "Записывает чанки, векторы и payload", $techn="gRPC", $tags="", $link="")
+Rel(Production.Kubernetesapppool.CopilotBackend_1, Production.Datazone.PostgreSQL_1, "Сохраняет диалог, evidence manifest и feedback", $techn="SQL", $tags="", $link="")
+Rel(Production.Kubernetesapppool.PolicyEvaluatorandACLRegistry_1, Production.Datazone.PostgreSQL_1, "Хранит политики, версии и события", $techn="SQL", $tags="", $link="")
+Rel(Production.Kubernetesapppool.IngestWorker_1, Production.Datazone.PostgreSQL_1, "Сохраняет manifests, checkpoints и lineage", $techn="SQL", $tags="", $link="")
+Rel(Production.Kubernetesapppool.EvaluationPipeline_1, Production.Datazone.PostgreSQL_1, "Читает regression set и пишет результаты", $techn="SQL", $tags="", $link="")
+Rel(Production.Kubernetesapppool.CopilotBackend_1, Production.Datazone.ObjectStorage_1, "Формирует экспорт и content trace по политике", $techn="S3", $tags="", $link="")
+Rel(Production.Datazone.Qdrant_1, Production.Datazone.ObjectStorage_1, "Выгружает snapshots", $techn="S3", $tags="", $link="")
+Rel(Production.Datazone.PostgreSQL_1, Production.Datazone.ObjectStorage_1, "Выгружает backup", $techn="S3", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

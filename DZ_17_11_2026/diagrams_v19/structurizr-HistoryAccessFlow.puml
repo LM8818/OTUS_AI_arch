@@ -1,0 +1,36 @@
+@startuml
+title <size:24>Dynamic View: GenAI Tech Copilot</size>\n<size:24>Доступ к истории</size>
+
+set separator none
+left to right direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Container>
+
+System_Boundary("GenAITechCopilot_boundary", "GenAI Tech Copilot", $tags="") {
+  Container(GenAITechCopilot.WebPortal, "Web Portal", $techn="Web", $descr="Чат, история, обратная связь, SSO", $tags="", $link="")
+  Container(GenAITechCopilot.CopilotBackend, "Copilot Backend", $techn="Модульный backend", $descr="API, оркестрация, retrieval, история, телеметрия", $tags="", $link="")
+  Container(GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Policy Evaluator and ACL Registry", $techn="Сервис", $descr="Эффективные политики, версии, суррогатные метки, события", $tags="", $link="")
+  Container(GenAITechCopilot.PostgreSQL, "PostgreSQL", $techn="SQL", $descr="Пользователи, политики, manifests, история, feedback, jobs", $tags="", $link="")
+}
+
+Person(Пользователь, "Пользователь", $descr="Аналитик, разработчик или специалист сопровождения", $tags="", $link="")
+
+Rel(Пользователь, GenAITechCopilot.WebPortal, "1: 1. Открывает историю", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, GenAITechCopilot.CopilotBackend, "2: 2. Запрашивает диалог", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "3: 3. Проверяет права пользователя и evidence", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PostgreSQL, "4: 4. Читает снимок и manifest, скрывает отозванное", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.WebPortal, "5: 5. Возвращает доступную историю", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, Пользователь, "6: 6. Показывает историю", $techn="HTTPS", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

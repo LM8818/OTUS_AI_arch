@@ -1,0 +1,42 @@
+@startuml
+title <size:24>Dynamic View: GenAI Tech Copilot</size>\n<size:24>Ингест и обновление</size>
+
+set separator none
+left to right direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Container>
+
+System_Boundary("GenAITechCopilot_boundary", "GenAI Tech Copilot", $tags="") {
+  Container(GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Policy Evaluator and ACL Registry", $techn="Сервис", $descr="Эффективные политики, версии, суррогатные метки, события", $tags="", $link="")
+  Container(GenAITechCopilot.IngestWorker, "Ingest Worker", $techn="Worker", $descr="Коннекторы, парсеры, сканер секретов, очередь, reconciliation", $tags="", $link="")
+  Container(GenAITechCopilot.EmbeddingandRerank, "Embedding and Rerank", $techn="Inference", $descr="Векторизация и реранкинг", $tags="", $link="")
+  Container(GenAITechCopilot.Qdrant, "Qdrant", $techn="Vector DB", $descr="Коллекции DOCS, TASKS, CODE", $tags="", $link="")
+  Container(GenAITechCopilot.PostgreSQL, "PostgreSQL", $techn="SQL", $descr="Пользователи, политики, manifests, история, feedback, jobs", $tags="", $link="")
+}
+
+System(Confluence, "Confluence", $descr="Документация и вложения", $tags="", $link="")
+System(Tracker, "Tracker", $descr="YouTrack или Jira: задачи, комментарии, согласования", $tags="", $link="")
+System(GitRepository, "Git Repository", $descr="PL/SQL и DDL", $tags="", $link="")
+System(ObservabilityPlatform, "Observability Platform", $descr="Метрики, трейсы, логи, алерты (платформенная зависимость)", $tags="", $link="")
+
+Rel(Confluence, GenAITechCopilot.IngestWorker, "1: 1. Публикует изменение страницы", $techn="Webhook / API", $tags="", $link="")
+Rel(Tracker, GenAITechCopilot.IngestWorker, "2: 2. Публикует изменение задачи", $techn="Webhook / API", $tags="", $link="")
+Rel(GitRepository, GenAITechCopilot.IngestWorker, "3: 3. Публикует коммит", $techn="Git", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "4: 4. Запрашивает политику и суррогатные метки", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.EmbeddingandRerank, "5: 5. Запрашивает векторы чанков", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.Qdrant, "6: 6. Записывает чанки и payload", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.PostgreSQL, "7: 7. Сохраняет manifest и checkpoint", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, ObservabilityPlatform, "8: 8. Отправляет lag, DLQ и reconciliation", $techn="OTLP", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

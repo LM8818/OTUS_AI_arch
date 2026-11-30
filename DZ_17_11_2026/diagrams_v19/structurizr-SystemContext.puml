@@ -1,0 +1,46 @@
+@startuml
+title <size:24>System Context View: GenAI Tech Copilot</size>
+
+set separator none
+left to right direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+
+Person(Пользователь, "Пользователь", $descr="Аналитик, разработчик или специалист сопровождения", $tags="", $link="")
+System(ObservabilityPlatform, "Observability Platform", $descr="Метрики, трейсы, логи, алерты (платформенная зависимость)", $tags="", $link="")
+System(GenAITechCopilot, "GenAI Tech Copilot", $descr="RAG-ассистент в закрытом контуре", $tags="", $link="")
+Person(SecurityAdminИБ, "Security Admin (ИБ)", $descr="Управляет политиками ACL, просматривает audit-логи, реагирует на security-алерты", $tags="", $link="")
+Person(MLEngineerDataScientist, "ML Engineer / Data Scientist", $descr="Запускает regression, анализирует метрики, обновляет golden set", $tags="", $link="")
+Person(АннотаторDomainExpert, "Аннотатор / Domain Expert", $descr="Размечает golden set, валидирует ответы, пополняет regression set", $tags="", $link="")
+System(IdentityProvider, "Identity Provider", $descr="SSO, JWT, группы, события отзыва", $tags="", $link="")
+System(Confluence, "Confluence", $descr="Документация и вложения", $tags="", $link="")
+System(Tracker, "Tracker", $descr="YouTrack или Jira: задачи, комментарии, согласования", $tags="", $link="")
+System(GitRepository, "Git Repository", $descr="PL/SQL и DDL", $tags="", $link="")
+System(OracleDatabase, "Oracle Database", $descr="Гранты, роли, политика видимости кода", $tags="", $link="")
+
+Rel(Пользователь, GenAITechCopilot, "Задаёт вопросы, читает ответы, историю и отправляет feedback", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot, Пользователь, "Показывает ответы с источниками и историю", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot, IdentityProvider, "Аутентифицирует пользователя", $techn="OIDC", $tags="", $link="")
+Rel(GenAITechCopilot, ObservabilityPlatform, "Отправляет метрики и технические трейсы", $techn="OTLP", $tags="", $link="")
+Rel(SecurityAdminИБ, GenAITechCopilot, "Управляет политиками ACL, просматривает audit-логи", $techn="Admin UI / API", $tags="", $link="")
+Rel(GenAITechCopilot, SecurityAdminИБ, "Отправляет security-алерты", $techn="Alert", $tags="", $link="")
+Rel(MLEngineerDataScientist, GenAITechCopilot, "Запускает regression, анализирует метрики", $techn="UI / API", $tags="", $link="")
+Rel(GenAITechCopilot, MLEngineerDataScientist, "Возвращает результаты оценки", $techn="Report", $tags="", $link="")
+Rel(АннотаторDomainExpert, GenAITechCopilot, "Размечает golden set, валидирует ответы", $techn="UI", $tags="", $link="")
+Rel(GenAITechCopilot, АннотаторDomainExpert, "Предоставляет кандидатов в regression set", $techn="UI", $tags="", $link="")
+Rel(Confluence, GenAITechCopilot, "Публикует изменения и права", $techn="Webhook / API", $tags="", $link="")
+Rel(Tracker, GenAITechCopilot, "Публикует изменения и права", $techn="Webhook / API", $tags="", $link="")
+Rel(GitRepository, GenAITechCopilot, "Публикует коммиты", $techn="Git", $tags="", $link="")
+Rel(OracleDatabase, GenAITechCopilot, "Предоставляет гранты и политику видимости", $techn="SQL", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

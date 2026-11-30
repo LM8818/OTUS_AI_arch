@@ -1,0 +1,51 @@
+@startuml
+title <size:24>Container View: GenAI Tech Copilot</size>\n<size:24>L2: ядро обработки запроса</size>
+
+set separator none
+left to right direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Container>
+
+Person(Пользователь, "Пользователь", $descr="Аналитик, разработчик или специалист сопровождения", $tags="", $link="")
+System(IdentityProvider, "Identity Provider", $descr="SSO, JWT, группы, события отзыва", $tags="", $link="")
+System(ObservabilityPlatform, "Observability Platform", $descr="Метрики, трейсы, логи, алерты (платформенная зависимость)", $tags="", $link="")
+
+System_Boundary("GenAITechCopilot_boundary", "GenAI Tech Copilot", $tags="") {
+  Container(GenAITechCopilot.WebPortal, "Web Portal", $techn="Web", $descr="Чат, история, обратная связь, SSO", $tags="", $link="")
+  Container(GenAITechCopilot.CopilotBackend, "Copilot Backend", $techn="Модульный backend", $descr="API, оркестрация, retrieval, история, телеметрия", $tags="", $link="")
+  Container(GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Policy Evaluator and ACL Registry", $techn="Сервис", $descr="Эффективные политики, версии, суррогатные метки, события", $tags="", $link="")
+  Container(GenAITechCopilot.EmbeddingandRerank, "Embedding and Rerank", $techn="Inference", $descr="Векторизация и реранкинг", $tags="", $link="")
+  Container(GenAITechCopilot.LLMGatewayandInference, "LLM Gateway and Inference", $techn="GPU", $descr="Очередь, лимиты, DLP, версии моделей, on-prem inference", $tags="", $link="")
+  Container(GenAITechCopilot.Qdrant, "Qdrant", $techn="Vector DB", $descr="Коллекции DOCS, TASKS, CODE", $tags="", $link="")
+  Container(GenAITechCopilot.PostgreSQL, "PostgreSQL", $techn="SQL", $descr="Пользователи, политики, manifests, история, feedback, jobs", $tags="", $link="")
+}
+
+Rel(Пользователь, GenAITechCopilot.WebPortal, "Задаёт вопросы, читает ответы, историю и отправляет feedback", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, Пользователь, "Показывает ответы с источниками и историю", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, IdentityProvider, "Аутентифицирует пользователя", $techn="OIDC", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, GenAITechCopilot.CopilotBackend, "Передаёт запрос и JWT", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.WebPortal, "Возвращает ответ и ссылки", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, IdentityProvider, "Проверяет JWT и статус пользователя", $techn="OIDC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Резолвит метки и проверяет кандидатов", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.Qdrant, "Выполняет гибридный поиск с префильтром", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.EmbeddingandRerank, "Векторизует запрос и реранжирует разрешённых кандидатов", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.LLMGatewayandInference, "Отправляет один промпт с разрешённым контекстом", $techn="HTTP", $tags="", $link="")
+Rel(GenAITechCopilot.LLMGatewayandInference, GenAITechCopilot.CopilotBackend, "Возвращает ответ", $techn="HTTP", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PostgreSQL, "Сохраняет диалог, evidence manifest и feedback", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, ObservabilityPlatform, "Отправляет метрики и технические трейсы", $techn="OTLP", $tags="", $link="")
+Rel(GenAITechCopilot.PolicyEvaluatorandACLRegistry, GenAITechCopilot.PostgreSQL, "Хранит политики, версии и события", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.PolicyEvaluatorandACLRegistry, IdentityProvider, "Получает членства и события отзыва", $techn="OIDC / webhook", $tags="", $link="")
+Rel(GenAITechCopilot.LLMGatewayandInference, ObservabilityPlatform, "Отправляет метрики очереди, токенов и GPU", $techn="OTLP", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

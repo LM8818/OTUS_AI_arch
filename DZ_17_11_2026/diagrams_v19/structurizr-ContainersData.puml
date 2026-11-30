@@ -1,0 +1,52 @@
+@startuml
+title <size:24>Container View: GenAI Tech Copilot</size>\n<size:24>L2: ингест, оценка и данные</size>
+
+set separator none
+left to right direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Container>
+
+Person(MLEngineerDataScientist, "ML Engineer / Data Scientist", $descr="Запускает regression, анализирует метрики, обновляет golden set", $tags="", $link="")
+System(Confluence, "Confluence", $descr="Документация и вложения", $tags="", $link="")
+System(Tracker, "Tracker", $descr="YouTrack или Jira: задачи, комментарии, согласования", $tags="", $link="")
+System(GitRepository, "Git Repository", $descr="PL/SQL и DDL", $tags="", $link="")
+System(OracleDatabase, "Oracle Database", $descr="Гранты, роли, политика видимости кода", $tags="", $link="")
+System(ObservabilityPlatform, "Observability Platform", $descr="Метрики, трейсы, логи, алерты (платформенная зависимость)", $tags="", $link="")
+
+System_Boundary("GenAITechCopilot_boundary", "GenAI Tech Copilot", $tags="") {
+  Container(GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Policy Evaluator and ACL Registry", $techn="Сервис", $descr="Эффективные политики, версии, суррогатные метки, события", $tags="", $link="")
+  Container(GenAITechCopilot.IngestWorker, "Ingest Worker", $techn="Worker", $descr="Коннекторы, парсеры, сканер секретов, очередь, reconciliation", $tags="", $link="")
+  Container(GenAITechCopilot.Qdrant, "Qdrant", $techn="Vector DB", $descr="Коллекции DOCS, TASKS, CODE", $tags="", $link="")
+  Container(GenAITechCopilot.PostgreSQL, "PostgreSQL", $techn="SQL", $descr="Пользователи, политики, manifests, история, feedback, jobs", $tags="", $link="")
+  Container(GenAITechCopilot.ObjectStorage, "Object Storage", $techn="S3-compatible", $descr="Backup и защищённый content trace", $tags="", $link="")
+  Container(GenAITechCopilot.EvaluationPipeline, "Evaluation Pipeline", $techn="Batch", $descr="Эталонные наборы, регрессия, human review", $tags="", $link="")
+}
+
+Rel(MLEngineerDataScientist, GenAITechCopilot.EvaluationPipeline, "Запускает regression, анализирует метрики", $techn="UI / API", $tags="", $link="")
+Rel(GenAITechCopilot.EvaluationPipeline, MLEngineerDataScientist, "Возвращает результаты оценки", $techn="Report", $tags="", $link="")
+Rel(Confluence, GenAITechCopilot.IngestWorker, "Публикует изменения и права", $techn="Webhook / API", $tags="", $link="")
+Rel(Tracker, GenAITechCopilot.IngestWorker, "Публикует изменения и права", $techn="Webhook / API", $tags="", $link="")
+Rel(GitRepository, GenAITechCopilot.IngestWorker, "Публикует коммиты", $techn="Git", $tags="", $link="")
+Rel(OracleDatabase, GenAITechCopilot.IngestWorker, "Предоставляет гранты и политику видимости", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Запрашивает эффективную политику и суррогаты", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.Qdrant, "Записывает чанки, векторы и payload", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.PostgreSQL, "Сохраняет manifests, checkpoints и lineage", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, ObservabilityPlatform, "Отправляет lag, DLQ и reconciliation", $techn="OTLP", $tags="", $link="")
+Rel(GenAITechCopilot.PolicyEvaluatorandACLRegistry, GenAITechCopilot.PostgreSQL, "Хранит политики, версии и события", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.EvaluationPipeline, GenAITechCopilot.PostgreSQL, "Читает regression set и пишет результаты", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.EvaluationPipeline, ObservabilityPlatform, "Публикует результаты оценки", $techn="OTLP", $tags="", $link="")
+Rel(GenAITechCopilot.PostgreSQL, GenAITechCopilot.ObjectStorage, "Выгружает backup", $techn="S3", $tags="", $link="")
+Rel(GenAITechCopilot.Qdrant, GenAITechCopilot.ObjectStorage, "Выгружает snapshots", $techn="S3", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

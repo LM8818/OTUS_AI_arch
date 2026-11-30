@@ -1,0 +1,477 @@
+openapi: 3.1.0
+info:
+  title: GenAI Tech Copilot — API Copilot Backend (AI Service)
+  version: "1.0.0"
+  description: |
+    Контракт взаимодействия Web Portal (Backend-часть портала) с Copilot Backend (AI Service).
+
+    Соглашения контракта:
+    - Все ошибки — RFC 7807 (application/problem+json) с расширением trace_id.
+    - POST /v1/answers отвечает SSE-потоком с событиями: status | evidence | token | done | error.
+    - POST /v1/answers — операция чтения и не идемпотентна; поддерживает X-Request-Id
+      и cooperative cancellation: обрыв соединения отменяет генерацию (deadline propagation).
+    - POST /v1/feedback идемпотентен через обязательный заголовок Idempotency-Key;
+      повтор с тем же ключом, но другим телом — 409 Conflict.
+    - 503 с type = .../errors/policy-unavailable — fail closed: Policy Evaluator недоступен,
+      запрос не обслуживается.
+    - Права доступа проверяет только Policy Evaluator (единственная граница доступа);
+      метки в Qdrant — лишь префильтр.
+servers:
+  - url: https://copilot.internal/api
+    description: Внутренний контур заказчика (mTLS между Web Portal и AI Service)
+security:
+  - bearerAuth: []
+tags:
+  - name: answers
+    description: Вопрос — ответ (SSE-стриминг, поллинг результата)
+  - name: history
+    description: История диалогов и evidence
+  - name: feedback
+    description: Обратная связь и кандидаты в regression set
+paths:
+  /v1/answers:
+    post:
+      tags: [answers]
+      operationId: createAnswer
+      summary: Задать вопрос; ответ приходит SSE-потоком
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerRequest'
+            examples:
+              normal:
+                summary: Обычный режим
+                value:
+                  session_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                  query: Как настроить пул соединений в DBCA?
+                  mode: normal
+      responses:
+        '200':
+          description: >-
+            SSE-поток. Порядок событий: 0..n status, 1..n evidence,
+            0..n token, ровно один done или один error. Соединение закрывается
+            после done/error. При ревокации прав пользователя поток прерывается
+            событием error с type .../errors/access-revoked.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Policy-Version:
+              description: Версия политики, по которой проверялись кандидаты
+              schema: { type: string }
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/SseStream'
+              examples:
+                happy:
+                  summary: Успешный ответ с цитатами
+                  value: |
+                    event: status
+                    data: {"step":"retrieval","policy_version":"pv-42"}
+
+                    event: evidence
+                    data: {"id":"ev-001","source":"DOCS","uri":"confluence://DBA/pool-config#L30","title":"Настройка пулов"}
+
+                    event: token
+                    data: {"t":"Для "}
+
+                    event: token
+                    data: {"t":"настройки пула "}
+
+                    event: done
+                    data: {"answer_id":"8a1f…","refusal":false,"evidence":["ev-001"]}
+                refusal:
+                  summary: Честный отказ — данных недостаточно
+                  value: |
+                    event: status
+                    data: {"step":"retrieval","policy_version":"pv-42"}
+
+                    event: done
+                    data: {"answer_id":"8a2f…","refusal":true,"refusal_code":"INSUFFICIENT_EVIDENCE","message":"В доступных источниках нет сведений по запросу"}
+                failClosed:
+                  summary: Policy Evaluator недоступен — отказ, а не ответ без проверки
+                  value: |
+                    event: error
+                    data: {"type":"https://copilot.internal/errors/policy-unavailable","title":"Доступ не может быть проверен","status":503}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/PolicyUnavailable'
+  /v1/answers/{answer_id}:
+    get:
+      tags: [answers]
+      operationId: getAnswer
+      summary: Получить статус и результат ответа (в т.ч. после разрыва SSE-соединения)
+      parameters:
+        - name: answer_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Текущее состояние ответа
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnswerRecord'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/history:
+    get:
+      tags: [history]
+      operationId: listHistory
+      summary: История вопросов и ответов пользователя (курсорная пагинация)
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Страница истории
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/feedback:
+    post:
+      tags: [feedback]
+      operationId: submitFeedback
+      summary: Отправить оценку ответа (идемпотентно)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+      responses:
+        '201':
+          description: Оценка принята (duplicated = true при повторе с тем же ключом и телом)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackResult'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Повтор Idempotency-Key с другим телом запроса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /v1/evidence/{evidence_id}:
+    get:
+      tags: [history]
+      operationId: getEvidence
+      summary: Получить содержимое evidence, использованного в ответе
+      parameters:
+        - name: evidence_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Фрагмент источника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceDetail'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /get_recommendation:
+    post:
+      tags: [answers]
+      operationId: createAnswerAlias
+      deprecated: true
+      summary: Устаревший псевдоним POST /v1/answers (совместимость с формулировкой ДЗ)
+      description: Поведение идентично POST /v1/answers; использовать /v1/answers.
+      parameters:
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerRequest'
+      responses:
+        '200':
+          description: SSE-поток, см. POST /v1/answers
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/SseStream'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/PolicyUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    XRequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      description: Уникальный идентификатор запроса для трассировки
+      schema: { type: string, format: uuid }
+  headers:
+    XRequestId:
+      description: Эхо X-Request-Id из запроса
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Некорректный запрос
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://copilot.internal/errors/bad-request
+            title: Bad Request
+            status: 400
+            detail: поле query не передано
+            instance: /v1/answers
+            trace_id: tr-9f3c…
+    Unauthorized:
+      description: JWT отсутствует, просрочен или пользователь деактивирован
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://copilot.internal/errors/unauthorized
+            title: Unauthorized
+            status: 401
+            detail: токен просрочен
+            instance: /v1/answers
+            trace_id: tr-9f3c…
+    Forbidden:
+      description: Доступ запрещён решением Policy Evaluator (deny имеет приоритет над allow)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://copilot.internal/errors/forbidden
+            title: Forbidden
+            status: 403
+            detail: нет прав на запрошенный ресурс
+            instance: /v1/answers
+            trace_id: tr-9f3c…
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://copilot.internal/errors/not-found
+            title: Not Found
+            status: 404
+            detail: ответ не найден
+            instance: /v1/answers/8a1f…
+            trace_id: tr-9f3c…
+    UnprocessableEntity:
+      description: Семантическая ошибка — пустой запрос, превышение лимитов полей
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://copilot.internal/errors/validation
+            title: Unprocessable Entity
+            status: 422
+            detail: длина query превышает 4000 символов
+            instance: /v1/answers
+            trace_id: tr-9f3c…
+    TooManyRequests:
+      description: Превышен лимит запросов (лимиты LLM Gateway / admission control)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://copilot.internal/errors/rate-limited
+            title: Too Many Requests
+            status: 429
+            detail: лимит 10 запросов в минуту на пользователя
+            instance: /v1/answers
+            trace_id: tr-9f3c…
+    PolicyUnavailable:
+      description: 'Fail closed: права не могут быть проверены — запрос не обслуживается'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://copilot.internal/errors/policy-unavailable
+            title: Service Unavailable
+            status: 503
+            detail: Policy Evaluator недоступен, проверка прав невозможна
+            instance: /v1/answers
+            trace_id: tr-9f3c…
+  schemas:
+    AnswerRequest:
+      type: object
+      required: [session_id, query]
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          description: Идентификатор диалога; сессия не хранит контекст на клиенте доверенно
+        query:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        mode:
+          type: string
+          enum: [normal, extended]
+          default: normal
+          description: extended — больше кандидатов и контекста (дороже по токенам)
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+          description: Сколько evidence-ссылок запрашивается в ответе
+    EvidenceRef:
+      type: object
+      required: [id, source, uri]
+      properties:
+        id: { type: string }
+        source:
+          type: string
+          enum: [DOCS, TASKS, CODE]
+        uri: { type: string, description: Постоянная ссылка на фрагмент источника }
+        title: { type: string }
+        chunk_hash: { type: string, description: Хэш чанка для проверки актуальности }
+        score: { type: number, format: float }
+    AnswerRecord:
+      type: object
+      required: [answer_id, session_id, status]
+      properties:
+        answer_id: { type: string, format: uuid }
+        session_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [running, done, refused, error]
+        question: { type: string }
+        answer_text:
+          type: [string, 'null']
+          description: null, пока status = running
+        refusal:
+          type: [object, 'null']
+          properties:
+            code:
+              type: string
+              enum: [INSUFFICIENT_EVIDENCE, ACCESS_RESTRICTED, POLICY_UNAVAILABLE]
+            message: { type: string }
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRef'
+        policy_version: { type: string }
+        trace_id: { type: string }
+        created_at: { type: string, format: date-time }
+    HistoryPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerRecord'
+        next_cursor:
+          type: [string, 'null']
+    FeedbackRequest:
+      type: object
+      required: [answer_id, rating]
+      properties:
+        answer_id: { type: string, format: uuid }
+        rating:
+          type: string
+          enum: [useful, not_useful]
+        reason:
+          type: [string, 'null']
+          description: Причина отрицательной оценки; попадает в regression set
+        comment:
+          type: [string, 'null']
+          maxLength: 2000
+    FeedbackResult:
+      type: object
+      required: [id, duplicated]
+      properties:
+        id: { type: string, format: uuid }
+        duplicated: { type: boolean, description: true — повтор ранее принятой оценки }
+        created_at: { type: string, format: date-time }
+    EvidenceDetail:
+      type: object
+      required: [id, source, uri, text]
+      properties:
+        id: { type: string }
+        source:
+          type: string
+          enum: [DOCS, TASKS, CODE]
+        uri: { type: string }
+        title: { type: string }
+        text: { type: string, description: Содержимое фрагмента на момент source_version }
+        source_version: { type: string }
+        chunk_hash: { type: string }
+    Problem:
+      type: object
+      description: RFC 7807 Problem Details с расширением trace_id
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        trace_id: { type: string }
+    SseStream:
+      type: string
+      description: |
+        Поток событий SSE. Каждый кадр: "event: <type>" + "data: <json>".
+        Типы событий:
+        - status — прогресс конвейера (retrieval / policy_check / generation), содержит policy_version;
+        - evidence — одна ссылка на источник, появившаяся в контексте;
+        - token — очередной фрагмент текста ответа;
+        - done — финальное событие: answer_id, refusal, список evidence;
+        - error — завершение с ошибкой: type (URI из Problems), при ревокации прав — .../errors/access-revoked.

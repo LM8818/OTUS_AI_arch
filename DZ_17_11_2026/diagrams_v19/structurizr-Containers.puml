@@ -1,0 +1,82 @@
+@startuml
+title <size:24>Container View: GenAI Tech Copilot</size>
+
+set separator none
+top to bottom direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Container>
+
+Person(Пользователь, "Пользователь", $descr="Аналитик, разработчик или специалист сопровождения", $tags="", $link="")
+Person(SecurityAdminИБ, "Security Admin (ИБ)", $descr="Управляет политиками ACL, просматривает audit-логи, реагирует на security-алерты", $tags="", $link="")
+Person(MLEngineerDataScientist, "ML Engineer / Data Scientist", $descr="Запускает regression, анализирует метрики, обновляет golden set", $tags="", $link="")
+Person(АннотаторDomainExpert, "Аннотатор / Domain Expert", $descr="Размечает golden set, валидирует ответы, пополняет regression set", $tags="", $link="")
+System(IdentityProvider, "Identity Provider", $descr="SSO, JWT, группы, события отзыва", $tags="", $link="")
+System(Confluence, "Confluence", $descr="Документация и вложения", $tags="", $link="")
+System(Tracker, "Tracker", $descr="YouTrack или Jira: задачи, комментарии, согласования", $tags="", $link="")
+System(GitRepository, "Git Repository", $descr="PL/SQL и DDL", $tags="", $link="")
+System(OracleDatabase, "Oracle Database", $descr="Гранты, роли, политика видимости кода", $tags="", $link="")
+System(ObservabilityPlatform, "Observability Platform", $descr="Метрики, трейсы, логи, алерты (платформенная зависимость)", $tags="", $link="")
+
+System_Boundary("GenAITechCopilot_boundary", "GenAI Tech Copilot", $tags="") {
+  Container(GenAITechCopilot.WebPortal, "Web Portal", $techn="Web", $descr="Чат, история, обратная связь, SSO", $tags="", $link="")
+  Container(GenAITechCopilot.CopilotBackend, "Copilot Backend", $techn="Модульный backend", $descr="API, оркестрация, retrieval, история, телеметрия", $tags="", $link="")
+  Container(GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Policy Evaluator and ACL Registry", $techn="Сервис", $descr="Эффективные политики, версии, суррогатные метки, события", $tags="", $link="")
+  Container(GenAITechCopilot.IngestWorker, "Ingest Worker", $techn="Worker", $descr="Коннекторы, парсеры, сканер секретов, очередь, reconciliation", $tags="", $link="")
+  Container(GenAITechCopilot.EmbeddingandRerank, "Embedding and Rerank", $techn="Inference", $descr="Векторизация и реранкинг", $tags="", $link="")
+  Container(GenAITechCopilot.LLMGatewayandInference, "LLM Gateway and Inference", $techn="GPU", $descr="Очередь, лимиты, DLP, версии моделей, on-prem inference", $tags="", $link="")
+  Container(GenAITechCopilot.Qdrant, "Qdrant", $techn="Vector DB", $descr="Коллекции DOCS, TASKS, CODE", $tags="", $link="")
+  Container(GenAITechCopilot.PostgreSQL, "PostgreSQL", $techn="SQL", $descr="Пользователи, политики, manifests, история, feedback, jobs", $tags="", $link="")
+  Container(GenAITechCopilot.ObjectStorage, "Object Storage", $techn="S3-compatible", $descr="Backup и защищённый content trace", $tags="", $link="")
+  Container(GenAITechCopilot.EvaluationPipeline, "Evaluation Pipeline", $techn="Batch", $descr="Эталонные наборы, регрессия, human review", $tags="", $link="")
+}
+
+Rel(Пользователь, GenAITechCopilot.WebPortal, "Задаёт вопросы, читает ответы, историю и отправляет feedback", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, Пользователь, "Показывает ответы с источниками и историю", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, IdentityProvider, "Аутентифицирует пользователя", $techn="OIDC", $tags="", $link="")
+Rel(GenAITechCopilot.WebPortal, GenAITechCopilot.CopilotBackend, "Передаёт запрос и JWT", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.WebPortal, "Возвращает ответ и ссылки", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, IdentityProvider, "Проверяет JWT и статус пользователя", $techn="OIDC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Резолвит метки и проверяет кандидатов", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.Qdrant, "Выполняет гибридный поиск с префильтром", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.EmbeddingandRerank, "Векторизует запрос и реранжирует разрешённых кандидатов", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.LLMGatewayandInference, "Отправляет один промпт с разрешённым контекстом", $techn="HTTP", $tags="", $link="")
+Rel(GenAITechCopilot.LLMGatewayandInference, GenAITechCopilot.CopilotBackend, "Возвращает ответ", $techn="HTTP", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.PostgreSQL, "Сохраняет диалог, evidence manifest и feedback", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, GenAITechCopilot.ObjectStorage, "Формирует экспорт и content trace по политике", $techn="S3", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, ObservabilityPlatform, "Отправляет метрики и технические трейсы", $techn="OTLP", $tags="", $link="")
+Rel(SecurityAdminИБ, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Управляет политиками ACL, просматривает audit-логи", $techn="Admin UI / API", $tags="", $link="")
+Rel(GenAITechCopilot.PolicyEvaluatorandACLRegistry, SecurityAdminИБ, "Отправляет security-алерты", $techn="Alert", $tags="", $link="")
+Rel(MLEngineerDataScientist, GenAITechCopilot.EvaluationPipeline, "Запускает regression, анализирует метрики", $techn="UI / API", $tags="", $link="")
+Rel(GenAITechCopilot.EvaluationPipeline, MLEngineerDataScientist, "Возвращает результаты оценки", $techn="Report", $tags="", $link="")
+Rel(АннотаторDomainExpert, GenAITechCopilot.CopilotBackend, "Размечает golden set, валидирует ответы", $techn="UI", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend, АннотаторDomainExpert, "Предоставляет кандидатов в regression set", $techn="UI", $tags="", $link="")
+Rel(Confluence, GenAITechCopilot.IngestWorker, "Публикует изменения и права", $techn="Webhook / API", $tags="", $link="")
+Rel(Tracker, GenAITechCopilot.IngestWorker, "Публикует изменения и права", $techn="Webhook / API", $tags="", $link="")
+Rel(GitRepository, GenAITechCopilot.IngestWorker, "Публикует коммиты", $techn="Git", $tags="", $link="")
+Rel(OracleDatabase, GenAITechCopilot.IngestWorker, "Предоставляет гранты и политику видимости", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.PolicyEvaluatorandACLRegistry, "Запрашивает эффективную политику и суррогаты", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.EmbeddingandRerank, "Запрашивает векторы чанков", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.Qdrant, "Записывает чанки, векторы и payload", $techn="gRPC", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, GenAITechCopilot.PostgreSQL, "Сохраняет manifests, checkpoints и lineage", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.IngestWorker, ObservabilityPlatform, "Отправляет lag, DLQ и reconciliation", $techn="OTLP", $tags="", $link="")
+Rel(GenAITechCopilot.PolicyEvaluatorandACLRegistry, GenAITechCopilot.PostgreSQL, "Хранит политики, версии и события", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.PolicyEvaluatorandACLRegistry, IdentityProvider, "Получает членства и события отзыва", $techn="OIDC / webhook", $tags="", $link="")
+Rel(GenAITechCopilot.LLMGatewayandInference, ObservabilityPlatform, "Отправляет метрики очереди, токенов и GPU", $techn="OTLP", $tags="", $link="")
+Rel(GenAITechCopilot.EvaluationPipeline, GenAITechCopilot.CopilotBackend, "Запускает тестовые запросы", $techn="HTTPS", $tags="", $link="")
+Rel(GenAITechCopilot.EvaluationPipeline, GenAITechCopilot.PostgreSQL, "Читает regression set и пишет результаты", $techn="SQL", $tags="", $link="")
+Rel(GenAITechCopilot.EvaluationPipeline, ObservabilityPlatform, "Публикует результаты оценки", $techn="OTLP", $tags="", $link="")
+Rel(GenAITechCopilot.PostgreSQL, GenAITechCopilot.ObjectStorage, "Выгружает backup", $techn="S3", $tags="", $link="")
+Rel(GenAITechCopilot.Qdrant, GenAITechCopilot.ObjectStorage, "Выгружает snapshots", $techn="S3", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

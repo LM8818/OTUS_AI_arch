@@ -1,0 +1,45 @@
+@startuml
+title <size:24>Component View: GenAI Tech Copilot - Copilot Backend</size>
+
+set separator none
+top to bottom direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Component>
+
+Person(АннотаторDomainExpert, "Аннотатор / Domain Expert", $descr="Размечает golden set, валидирует ответы, пополняет regression set", $tags="", $link="")
+
+System_Boundary("GenAITechCopilot_boundary", "GenAI Tech Copilot", $tags="") {
+  Container_Boundary("GenAITechCopilot.CopilotBackend_boundary", "Copilot Backend", $tags="") {
+    Component(GenAITechCopilot.CopilotBackend.ChatAPI, "Chat API", $techn="", $descr="Приём запросов, проверка JWT, формирование ответа", $tags="", $link="")
+    Component(GenAITechCopilot.CopilotBackend.RAGOrchestrator, "RAG Orchestrator", $techn="", $descr="Router, сборка контекста, проверка ссылок, политика отказа", $tags="", $link="")
+    Component(GenAITechCopilot.CopilotBackend.RetrievalService, "Retrieval Service", $techn="", $descr="Гибридный поиск, слияние RRF, реранкинг", $tags="", $link="")
+    Component(GenAITechCopilot.CopilotBackend.PolicyClient, "Policy Client", $techn="", $descr="Резолв меток и проверка кандидатов", $tags="", $link="")
+    Component(GenAITechCopilot.CopilotBackend.HistoryModule, "History Module", $techn="", $descr="Снимки ответов, evidence manifest, экспорт", $tags="", $link="")
+    Component(GenAITechCopilot.CopilotBackend.FeedbackModule, "Feedback Module", $techn="", $descr="Обратная связь и кандидаты в regression set", $tags="", $link="")
+    Component(GenAITechCopilot.CopilotBackend.TelemetryInstrumentation, "Telemetry Instrumentation", $techn="", $descr="Метрики и технические трейсы", $tags="", $link="")
+  }
+
+}
+
+Rel(АннотаторDomainExpert, GenAITechCopilot.CopilotBackend.FeedbackModule, "Размечает golden set, валидирует ответы", $techn="UI", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.FeedbackModule, АннотаторDomainExpert, "Предоставляет кандидатов в regression set", $techn="UI", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.ChatAPI, GenAITechCopilot.CopilotBackend.RAGOrchestrator, "Передаёт проверенный запрос", $techn="", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.RAGOrchestrator, GenAITechCopilot.CopilotBackend.RetrievalService, "Запрашивает кандидатов", $techn="", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.RAGOrchestrator, GenAITechCopilot.CopilotBackend.PolicyClient, "Запрашивает проверку", $techn="", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.RetrievalService, GenAITechCopilot.CopilotBackend.PolicyClient, "Фильтрует кандидатов", $techn="", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.RAGOrchestrator, GenAITechCopilot.CopilotBackend.HistoryModule, "Сохраняет ответ и manifest", $techn="", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.ChatAPI, GenAITechCopilot.CopilotBackend.FeedbackModule, "Передаёт обратную связь", $techn="", $tags="", $link="")
+Rel(GenAITechCopilot.CopilotBackend.RAGOrchestrator, GenAITechCopilot.CopilotBackend.TelemetryInstrumentation, "Публикует метрики", $techn="", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml
